@@ -1,0 +1,232 @@
+{
+  "generated_at": "2026-12-18 12:02 UTC",
+  "files": [
+    "yellow_tripdata_2024-01.parquet",
+    "yellow_tripdata_2024-02.parquet",
+    "yellow_tripdata_2024-03.parquet"
+  ],
+  "source_rows": 9554778,
+  "clean_rows": 8740695,
+  "quarantined_rows": 814083,
+  "row_checks": [
+    {
+      "name": "pickup_outside_file_month",
+      "category": "validity",
+      "severity": "error",
+      "description": "Pickup timestamp outside the month the file is published for",
+      "failing_rows": 56
+    },
+    {
+      "name": "dropoff_before_pickup",
+      "category": "validity",
+      "severity": "error",
+      "description": "Dropoff happens before pickup",
+      "failing_rows": 180
+    },
+    {
+      "name": "duration_over_24h",
+      "category": "validity",
+      "severity": "error",
+      "description": "Trip lasting more than 24 hours",
+      "failing_rows": 48
+    },
+    {
+      "name": "unknown_pickup_zone",
+      "category": "integrity",
+      "severity": "error",
+      "description": "Pickup zone not found in the taxi zone lookup",
+      "failing_rows": 0
+    },
+    {
+      "name": "unknown_dropoff_zone",
+      "category": "integrity",
+      "severity": "error",
+      "description": "Dropoff zone not found in the taxi zone lookup",
+      "failing_rows": 0
+    },
+    {
+      "name": "invalid_vendor",
+      "category": "validity",
+      "severity": "error",
+      "description": "VendorID outside the data dictionary",
+      "failing_rows": 0
+    },
+    {
+      "name": "invalid_ratecode",
+      "category": "validity",
+      "severity": "warn",
+      "description": "RatecodeID outside the data dictionary (nulls are counted separately)",
+      "failing_rows": 0
+    },
+    {
+      "name": "invalid_payment_type",
+      "category": "validity",
+      "severity": "warn",
+      "description": "payment_type outside the data dictionary",
+      "failing_rows": 0
+    },
+    {
+      "name": "negative_fare",
+      "category": "validity",
+      "severity": "error",
+      "description": "Negative fare amount (reversals mixed into trip records)",
+      "failing_rows": 136567
+    },
+    {
+      "name": "total_amount_mismatch",
+      "category": "consistency",
+      "severity": "error",
+      "description": "total_amount differs from the sum of its components (vendor-aware rule) by more than 1 cent",
+      "failing_rows": 698158
+    },
+    {
+      "name": "passenger_count_null",
+      "category": "completeness",
+      "severity": "warn",
+      "description": "Missing passenger count",
+      "failing_rows": 751962
+    },
+    {
+      "name": "ratecode_null",
+      "category": "completeness",
+      "severity": "warn",
+      "description": "Missing rate code",
+      "failing_rows": 751962
+    },
+    {
+      "name": "passenger_count_zero",
+      "category": "validity",
+      "severity": "warn",
+      "description": "Trip recorded with zero passengers",
+      "failing_rows": 105931
+    },
+    {
+      "name": "zero_distance",
+      "category": "validity",
+      "severity": "warn",
+      "description": "Trip distance zero or negative",
+      "failing_rows": 215764
+    },
+    {
+      "name": "distance_over_200_miles",
+      "category": "validity",
+      "severity": "warn",
+      "description": "Implausible trip distance (> 200 miles)",
+      "failing_rows": 170
+    },
+    {
+      "name": "zone_unknown_or_outside_nyc",
+      "category": "integrity",
+      "severity": "warn",
+      "description": "Zone 264/265 (unknown / outside NYC) used for pickup or dropoff",
+      "failing_rows": 95875
+    }
+  ],
+  "dataset_checks": {
+    "exact_duplicate_rows": 1,
+    "duplicate_natural_key_rows": 101646,
+    "low_volume_days": 0
+  },
+  "quarantine_reasons": [
+    {
+      "failed_checks": [
+        "total_amount_mismatch"
+      ],
+      "rows": 677236
+    },
+    {
+      "failed_checks": [
+        "negative_fare"
+      ],
+      "rows": 115642
+    },
+    {
+      "failed_checks": [
+        "negative_fare",
+        "total_amount_mismatch"
+      ],
+      "rows": 20921
+    },
+    {
+      "failed_checks": [
+        "dropoff_before_pickup"
+      ],
+      "rows": 180
+    },
+    {
+      "failed_checks": [
+        "pickup_outside_file_month"
+      ],
+      "rows": 54
+    },
+    {
+      "failed_checks": [
+        "duration_over_24h"
+      ],
+      "rows": 45
+    },
+    {
+      "failed_checks": [
+        "pickup_outside_file_month",
+        "negative_fare"
+      ],
+      "rows": 2
+    },
+    {
+      "failed_checks": [
+        "duration_over_24h",
+        "negative_fare"
+      ],
+      "rows": 2
+    },
+    {
+      "failed_checks": [
+        "duration_over_24h",
+        "total_amount_mismatch"
+      ],
+      "rows": 1
+    }
+  ],
+  "reconciliation": [
+    {
+      "control": "row count: source = clean + quarantine",
+      "expected": 9554778,
+      "actual": 9554778,
+      "passed": true
+    },
+    {
+      "control": "trip ids: no id in both clean and quarantine",
+      "expected": 0,
+      "actual": 0,
+      "passed": true
+    },
+    {
+      "control": "total_amount in cents: source = clean + quarantine",
+      "expected": 25669291353,
+      "actual": 25669291353,
+      "passed": true
+    },
+    {
+      "control": "daily mart trips = clean fact rows",
+      "expected": 8740695,
+      "actual": 8740695,
+      "passed": true
+    },
+    {
+      "control": "daily mart revenue in cents = clean fact revenue",
+      "expected": 24285650734,
+      "actual": 24285650734,
+      "passed": true
+    }
+  ],
+  "findings": [
+    "56 trips have a pickup date outside their file's month; the oldest is dated 2002-12-31.",
+    "751,962 rows (7.87%) have no passenger count; 751,962 of them also have no rate code and payment_type 0, i.e. one population of incomplete records rather than random gaps.",
+    "136,567 rows carry a negative fare: reversals stored as trips. They are quarantined so revenue is not understated.",
+    "A naive 'total = sum of all amount columns' rule flags 2,659,608 rows (27.84%). Profiling by vendor explains most of it: for vendor 1, only 181,374 of 2,334,226 totals match that rule, but 2,142,824 match once the congestion surcharge and airport fee are left out (they appear to be folded into `extra`). With this vendor-aware rule, 698,158 rows (7.31%) remain inconsistent.",
+    "681,236 of those remaining mismatches are payment_type 0 rows whose total is exactly $2.50 above the sum of the components: a systematic pattern to raise with the data provider, not random noise.",
+    "215,764 trips (2.26%) report a distance of 0 miles and 170 report more than 200 miles.",
+    "101,646 extra rows share the same vendor, timestamps and zones as another row; exact full-row copies: 1."
+  ],
+  "runtime_seconds": 16.9
+}
