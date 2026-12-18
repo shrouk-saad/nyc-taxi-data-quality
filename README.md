@@ -1,6 +1,6 @@
 # Data quality and reconciliation on 9.5 million NYC taxi trips
 
-[![data quality](https://github.com/saadshrouk1998-star/nyc-taxi-data-quality/actions/workflows/ci.yml/badge.svg)](https://github.com/saadshrouk1998-star/nyc-taxi-data-quality/actions/workflows/ci.yml)
+[![data quality](https://github.com/shrouk-saad/nyc-taxi-data-quality/actions/workflows/ci.yml/badge.svg)](https://github.com/shrouk-saad/nyc-taxi-data-quality/actions/workflows/ci.yml)
 
 ## The problem
 
