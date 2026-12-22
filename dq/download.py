@@ -4,6 +4,7 @@ Source: NYC Taxi & Limousine Commission, TLC Trip Record Data
 https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
 Files already on disk are skipped (idempotent).
 """
+
 from __future__ import annotations
 
 import argparse

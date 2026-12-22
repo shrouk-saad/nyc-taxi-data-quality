@@ -3,6 +3,7 @@
 Usage: python -m dq.run [--trips "data/raw/yellow_tripdata_*.parquet"]
 Exit code 1 if any reconciliation control fails.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -10,7 +11,7 @@ import json
 import logging
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -50,20 +51,34 @@ def render_markdown(r: dict) -> str:
         "|---|---|---|---:|---:|",
     ]
     for c in r["row_checks"]:
-        lines.append(f"| `{c['name']}` | {c['category']} | {c['severity']} | {c['failing_rows']:,}"
-                     f" | {pct(c['failing_rows'], total)} |")
+        lines.append(
+            f"| `{c['name']}` | {c['category']} | {c['severity']} | {c['failing_rows']:,}"
+            f" | {pct(c['failing_rows'], total)} |"
+        )
     lines += ["", "## Dataset-level checks", "", "| Check | Result |", "|---|---:|"]
     for name, value in r["dataset_checks"].items():
         lines.append(f"| `{name}` | {value:,} |")
-    lines += ["", "## Quarantine reasons (rows can fail several checks)", "",
-              "| Failed checks | Rows |", "|---|---:|"]
+    lines += [
+        "",
+        "## Quarantine reasons (rows can fail several checks)",
+        "",
+        "| Failed checks | Rows |",
+        "|---|---:|",
+    ]
     for row in r["quarantine_reasons"]:
         lines.append(f"| {', '.join(row['failed_checks'])} | {row['rows']:,} |")
-    lines += ["", "## Reconciliation (source vs targets)", "",
-              "| Control | Expected | Actual | Status |", "|---|---:|---:|---|"]
+    lines += [
+        "",
+        "## Reconciliation (source vs targets)",
+        "",
+        "| Control | Expected | Actual | Status |",
+        "|---|---:|---:|---|",
+    ]
     for c in r["reconciliation"]:
-        lines.append(f"| {c['control']} | {c['expected']:,} | {c['actual']:,} | "
-                     f"{'PASS' if c['passed'] else 'FAIL'} |")
+        lines.append(
+            f"| {c['control']} | {c['expected']:,} | {c['actual']:,} | "
+            f"{'PASS' if c['passed'] else 'FAIL'} |"
+        )
     lines += ["", "## Findings in plain words", ""] + [f"- {f}" for f in r["findings"]]
     return "\n".join(lines) + "\n"
 
@@ -76,36 +91,54 @@ def findings(r: dict, con: duckdb.DuckDBPyConnection) -> list[str]:
     oldest = con.execute(
         "select min(tpep_pickup_datetime) from trips where date_trunc('month', tpep_pickup_datetime) <> file_month"
     ).fetchone()[0]
-    out.append(f"{c['pickup_outside_file_month']:,} trips have a pickup date outside their file's month; "
-               f"the oldest is dated {oldest:%Y-%m-%d}.")
+    out.append(
+        f"{c['pickup_outside_file_month']:,} trips have a pickup date outside their file's month; "
+        f"the oldest is dated {oldest:%Y-%m-%d}."
+    )
     same_rows = con.execute(
         "select count(*) from trips where passenger_count is null and RatecodeID is null and payment_type = 0"
     ).fetchone()[0]
-    out.append(f"{c['passenger_count_null']:,} rows ({pct(c['passenger_count_null'], total)}) have no passenger count; "
-               f"{same_rows:,} of them also have no rate code and payment_type 0, i.e. one population of "
-               f"incomplete records rather than random gaps.")
-    out.append(f"{c['negative_fare']:,} rows carry a negative fare: reversals stored as trips. "
-               f"They are quarantined so revenue is not understated.")
-    naive = con.execute(f"select count(*) from trips where abs(total_amount - ({NAIVE_TOTAL})) > 0.01").fetchone()[0]
+    out.append(
+        f"{c['passenger_count_null']:,} rows ({pct(c['passenger_count_null'], total)}) have no passenger count; "
+        f"{same_rows:,} of them also have no rate code and payment_type 0, i.e. one population of "
+        f"incomplete records rather than random gaps."
+    )
+    out.append(
+        f"{c['negative_fare']:,} rows carry a negative fare: reversals stored as trips. "
+        f"They are quarantined so revenue is not understated."
+    )
+    naive = con.execute(
+        f"select count(*) from trips where abs(total_amount - ({NAIVE_TOTAL})) > 0.01"
+    ).fetchone()[0]
     v1 = con.execute(f"""
         select count(*) filter (where abs(total_amount - ({NAIVE_TOTAL})) <= 0.01),
                count(*) filter (where abs(total_amount - ({VENDOR_AWARE_TOTAL})) <= 0.01),
                count(*)
         from trips where VendorID = 1""").fetchone()
-    out.append(f"A naive 'total = sum of all amount columns' rule flags {naive:,} rows ({pct(naive, total)}). "
-               f"Profiling by vendor explains most of it: for vendor 1, only {v1[0]:,} of {v1[2]:,} totals match "
-               f"that rule, but {v1[1]:,} match once the congestion surcharge and airport fee are left out "
-               f"(they appear to be folded into `extra`). With this vendor-aware rule, "
-               f"{c['total_amount_mismatch']:,} rows ({pct(c['total_amount_mismatch'], total)}) remain inconsistent.")
+    out.append(
+        f"A naive 'total = sum of all amount columns' rule flags {naive:,} rows ({pct(naive, total)}). "
+        f"Profiling by vendor explains most of it: for vendor 1, only {v1[0]:,} of {v1[2]:,} totals match "
+        f"that rule, but {v1[1]:,} match once the congestion surcharge and airport fee are left out "
+        f"(they appear to be folded into `extra`). With this vendor-aware rule, "
+        f"{c['total_amount_mismatch']:,} rows ({pct(c['total_amount_mismatch'], total)}) remain inconsistent."
+    )
     p0 = con.execute(f"""
         select count(*) from trips
-        where payment_type = 0 and round(total_amount - ({VENDOR_AWARE_TOTAL}), 2) = 2.5""").fetchone()[0]
-    out.append(f"{p0:,} of those remaining mismatches are payment_type 0 rows whose total is exactly $2.50 above "
-               f"the sum of the components: a systematic pattern to raise with the data provider, not random noise.")
-    out.append(f"{c['zero_distance']:,} trips ({pct(c['zero_distance'], total)}) report a distance of 0 miles and "
-               f"{c['distance_over_200_miles']:,} report more than 200 miles.")
-    out.append(f"{r['dataset_checks']['duplicate_natural_key_rows']:,} extra rows share the same vendor, timestamps "
-               f"and zones as another row; exact full-row copies: {r['dataset_checks']['exact_duplicate_rows']:,}.")
+        where payment_type = 0 and round(total_amount - ({VENDOR_AWARE_TOTAL}), 2) = 2.5""").fetchone()[
+        0
+    ]
+    out.append(
+        f"{p0:,} of those remaining mismatches are payment_type 0 rows whose total is exactly $2.50 above "
+        f"the sum of the components: a systematic pattern to raise with the data provider, not random noise."
+    )
+    out.append(
+        f"{c['zero_distance']:,} trips ({pct(c['zero_distance'], total)}) report a distance of 0 miles and "
+        f"{c['distance_over_200_miles']:,} report more than 200 miles."
+    )
+    out.append(
+        f"{r['dataset_checks']['duplicate_natural_key_rows']:,} extra rows share the same vendor, timestamps "
+        f"and zones as another row; exact full-row copies: {r['dataset_checks']['exact_duplicate_rows']:,}."
+    )
     return out
 
 
@@ -132,17 +165,29 @@ def main(argv: list[str] | None = None) -> int:
     reasons = con.execute("""
         select failed_checks, count(*) as rows from trips_quarantine group by 1 order by 2 desc
     """).fetchall()
-    files = [r[0] for r in con.execute(
-        f"select distinct parse_filename(file) from glob('{args.trips}') order by 1").fetchall()]
+    files = [
+        r[0]
+        for r in con.execute(
+            f"select distinct parse_filename(file) from glob('{args.trips}') order by 1"
+        ).fetchall()
+    ]
 
     result = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         "files": files,
         "source_rows": rows,
         "clean_rows": clean,
         "quarantined_rows": quarantined,
-        "row_checks": [{"name": c.name, "category": c.category, "severity": c.severity,
-                        "description": c.description, "failing_rows": row_counts[c.name]} for c in ROW_CHECKS],
+        "row_checks": [
+            {
+                "name": c.name,
+                "category": c.category,
+                "severity": c.severity,
+                "description": c.description,
+                "failing_rows": row_counts[c.name],
+            }
+            for c in ROW_CHECKS
+        ],
         "dataset_checks": dataset,
         "quarantine_reasons": [{"failed_checks": list(f), "rows": n} for f, n in reasons],
         "reconciliation": recon,
@@ -151,9 +196,16 @@ def main(argv: list[str] | None = None) -> int:
     result["runtime_seconds"] = round(time.perf_counter() - started, 1)
 
     args.reports.mkdir(parents=True, exist_ok=True)
-    (args.reports / "results.json").write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")
+    (args.reports / "results.json").write_text(
+        json.dumps(result, indent=2, default=str), encoding="utf-8"
+    )
     (args.reports / "data_quality_report.md").write_text(render_markdown(result), encoding="utf-8")
-    log.info("clean=%s quarantined=%s runtime=%ss", f"{clean:,}", f"{quarantined:,}", result["runtime_seconds"])
+    log.info(
+        "clean=%s quarantined=%s runtime=%ss",
+        f"{clean:,}",
+        f"{quarantined:,}",
+        result["runtime_seconds"],
+    )
 
     failed = [c["control"] for c in recon if not c["passed"]]
     for name in failed:

@@ -1,4 +1,5 @@
 """Load -> check -> split (clean / quarantine) -> aggregate -> reconcile."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +15,9 @@ CENTS = "sum(cast(round(total_amount * 100) as bigint))"
 
 def load(con: duckdb.DuckDBPyConnection, trips_glob: str, zones_csv: str | Path) -> int:
     """Load raw trips and zones; each trip gets a technical id and its file month."""
-    con.execute(f"create or replace table zones as select * from read_csv('{Path(zones_csv).as_posix()}', header = true)")
+    con.execute(
+        f"create or replace table zones as select * from read_csv('{Path(zones_csv).as_posix()}', header = true)"
+    )
     con.execute(f"""
         create or replace table trips as
         select
@@ -32,7 +35,7 @@ def run_row_checks(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
     con.execute(f"create or replace table trip_flags as select trip_id, {flags} from trips")
     sums = ", ".join(f"count(*) filter (where {c.name})" for c in ROW_CHECKS)
     counts = con.execute(f"select {sums} from trip_flags").fetchone()
-    return {c.name: int(n) for c, n in zip(ROW_CHECKS, counts)}
+    return {c.name: int(n) for c, n in zip(ROW_CHECKS, counts, strict=True)}
 
 
 def run_dataset_checks(con: duckdb.DuckDBPyConnection) -> dict[str, int]:
@@ -100,26 +103,41 @@ def reconcile(con: duckdb.DuckDBPyConnection) -> list[dict]:
     """Source-vs-target controls. Every control must hold exactly (cents for money)."""
     q = lambda sql: con.execute(sql).fetchone()[0]  # noqa: E731
     controls = [
-        ("row count: source = clean + quarantine",
-         q("select count(*) from trips"),
-         q("select (select count(*) from fct_trips_clean) + (select count(*) from trips_quarantine)")),
-        ("trip ids: no id in both clean and quarantine",
-         0,
-         q("select count(*) from fct_trips_clean c join trips_quarantine q using (trip_id)")),
-        ("total_amount in cents: source = clean + quarantine",
-         q(f"select {CENTS} from trips"),
-         q(f"select (select {CENTS} from fct_trips_clean)"
-           f" + (select coalesce({CENTS}, 0) from trips_quarantine)")),
-        ("daily mart trips = clean fact rows",
-         q("select count(*) from fct_trips_clean"),
-         q("select sum(trips) from agg_daily_trips")),
-        ("daily mart revenue in cents = clean fact revenue",
-         q(f"select {CENTS} from fct_trips_clean"),
-         q("select sum(revenue_cents) from agg_daily_trips")),
+        (
+            "row count: source = clean + quarantine",
+            q("select count(*) from trips"),
+            q(
+                "select (select count(*) from fct_trips_clean) + (select count(*) from trips_quarantine)"
+            ),
+        ),
+        (
+            "trip ids: no id in both clean and quarantine",
+            0,
+            q("select count(*) from fct_trips_clean c join trips_quarantine q using (trip_id)"),
+        ),
+        (
+            "total_amount in cents: source = clean + quarantine",
+            q(f"select {CENTS} from trips"),
+            q(
+                f"select (select {CENTS} from fct_trips_clean)"
+                f" + (select coalesce({CENTS}, 0) from trips_quarantine)"
+            ),
+        ),
+        (
+            "daily mart trips = clean fact rows",
+            q("select count(*) from fct_trips_clean"),
+            q("select sum(trips) from agg_daily_trips"),
+        ),
+        (
+            "daily mart revenue in cents = clean fact revenue",
+            q(f"select {CENTS} from fct_trips_clean"),
+            q("select sum(revenue_cents) from agg_daily_trips"),
+        ),
     ]
     results = []
     for name, expected, actual in controls:
         expected, actual = int(expected or 0), int(actual or 0)
-        results.append({"control": name, "expected": expected, "actual": actual,
-                        "passed": expected == actual})
+        results.append(
+            {"control": name, "expected": expected, "actual": actual, "passed": expected == actual}
+        )
     return results

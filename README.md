@@ -45,7 +45,8 @@ python -m dq.download      # Q1 2024 trips (about 160 MB) + taxi zone lookup
 python -m dq.run           # checks, split, mart, reconciliation, report
 ```
 
-`python -m pytest -q` runs the unit tests (offline, synthetic data). A `Makefile` wraps everything.
+`python -m pytest -q --cov` runs the tests (offline, synthetic data) with coverage, and `make lint`
+checks the code with ruff. Development tools are in `requirements-dev.txt`. A `Makefile` wraps everything.
 
 ## Key numbers (measured on the last local run, 18 December 2026)
 
@@ -57,7 +58,7 @@ python -m dq.run           # checks, split, mart, reconciliation, report
 | Quarantined rows | **814,083 (8.52%)**, each with the list of checks it failed |
 | Reconciliation | **5 / 5 controls pass**, to the cent (USD 256,692,913.53 in = out) |
 | Full run time | **16.9 s** on a laptop |
-| Unit tests | **7 pytest tests**, all passing |
+| Tests | **9 pytest tests** (7 unit, 2 end-to-end), all passing, **99%** coverage of the run logic, 81% of the package |
 
 ## Issues actually found in the data
 
@@ -90,10 +91,16 @@ defect** and proves that each check catches its row, that valid rows (including 
 convention) pass every check, that clean + quarantine reconcile, and that deleting a single row
 from the clean table makes the reconciliation fail.
 
+[`tests/test_run.py`](tests/test_run.py) runs the whole command (`python -m dq.run`) on that
+synthetic month: the reports are written and consistent (clean + quarantined = source, every
+quarantined row explained), and a broken reconciliation control makes the run exit with code 1.
+Only `dq/download.py`, which needs the network, is not covered by tests.
+
 ## CI
 
-`.github/workflows/ci.yml`: unit tests, then download (cached) and a full run on the real data;
-the report is uploaded as a build artifact.
+`.github/workflows/ci.yml`: lint and formatting (ruff), then the tests with a coverage floor of
+80%, then download (cached) and a full run on the real data; the report is uploaded as a build
+artifact.
 
 ## Data source and licence
 

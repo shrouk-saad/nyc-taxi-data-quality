@@ -7,7 +7,21 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Formatting (ruff format)
+        run: ruff format --check .
+
   quality:
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +29,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Unit tests (synthetic data)
-        run: python -m pytest -q
+      - name: Unit and end-to-end tests (synthetic data), coverage at least 80%
+        run: python -m pytest -q --cov
 
       - name: Cache raw TLC files
         uses: actions/cache@v4
